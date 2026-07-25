@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Reklamalar — Sandiq Admin{% endblock %}
+{% block content %}
+<h4 class="mb-4">📢 Reklamalar</h4>
+<p class="text-secondary">Reklamalarni Telegram orqali <code>/admin</code> → Reklama sozlash orqali qo'shing. Bu yerda ko'rish va o'chirish mumkin.</p>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table mb-0">
+            <thead>
+                <tr>
+                    <th>Tugma</th>
+                    <th>Tur</th>
+                    <th>Holat</th>
+                    <th>Amal</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for ad in ads %}
+                <tr>
+                    <td><code>{{ ad.button_key }}</code></td>
+                    <td>{{ ad.ad_type }}</td>
+                    <td>{% if ad.is_active %}<span class="badge badge-ok">Aktiv</span>{% else %}<span class="badge badge-no">O'chiq</span>{% endif %}</td>
+                    <td>
+                        <form method="post" action="/ads/delete/{{ ad.button_key }}">
+                            <button class="btn btn-sm btn-danger">O'chirish</button>
+                        </form>
+                    </td>
+                </tr>
+            {% else %}
+                <tr><td colspan="4" class="text-center text-secondary py-4">Reklamalar yo'q</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

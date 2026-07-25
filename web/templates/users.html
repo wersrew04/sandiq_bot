@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Foydalanuvchilar — Sandiq Admin{% endblock %}
+{% block content %}
+<h4 class="mb-4">👥 Foydalanuvchilar</h4>
+<form class="row g-2 mb-4" method="get">
+    <div class="col-auto">
+        <input type="text" name="q" class="form-control" placeholder="ID yoki username..." value="{{ q }}">
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-primary">Qidirish</button>
+    </div>
+</form>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Ism</th>
+                    <th>Username</th>
+                    <th>Balans</th>
+                    <th>Free</th>
+                    <th>Ochish</th>
+                    <th>Referral</th>
+                    <th>Blok</th>
+                    <th>Amallar</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for u in users %}
+                <tr>
+                    <td><code>{{ u.user_id }}</code></td>
+                    <td>{{ u.full_name or '-' }}</td>
+                    <td>@{{ u.username or '-' }}</td>
+                    <td>{{ "{:,}".format(u.balance) }}</td>
+                    <td>{{ u.free_opens }}</td>
+                    <td>{{ u.opens_count }}</td>
+                    <td>{{ u.referral_count }}</td>
+                    <td>
+                        {% if u.is_blocked %}
+                        <span class="badge badge-no">Blok</span>
+                        {% else %}
+                        <span class="badge badge-ok">OK</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#m{{ u.user_id }}">Boshqarish</button>
+                    </td>
+                </tr>
+                <!-- Modal -->
+                <div class="modal fade" id="m{{ u.user_id }}" tabindex="-1">
+                    <div class="modal-dialog">
+                        <div class="modal-content bg-dark text-light">
+                            <div class="modal-header border-secondary">
+                                <h5 class="modal-title">{{ u.full_name }} ({{ u.user_id }})</h5>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <form method="post" action="/users/{{ u.user_id }}/balance" class="mb-3">
+                                    <label class="form-label">Balans o'zgartirish</label>
+                                    <div class="input-group">
+                                        <input type="number" name="balance" class="form-control" value="{{ u.balance }}">
+                                        <button class="btn btn-primary">Saqlash</button>
+                                    </div>
+                                </form>
+                                <form method="post" action="/users/{{ u.user_id }}/opens" class="mb-3">
+                                    <label class="form-label">Free open qo'shish</label>
+                                    <div class="input-group">
+                                        <input type="number" name="count" class="form-control" value="1">
+                                        <button class="btn btn-primary">Qo'shish</button>
+                                    </div>
+                                </form>
+                                {% if u.is_blocked %}
+                                <form method="post" action="/users/{{ u.user_id }}/unblock">
+                                    <button class="btn btn-success w-100">Blokdan chiqarish</button>
+                                </form>
+                                {% else %}
+                                <form method="post" action="/users/{{ u.user_id }}/block">
+                                    <button class="btn btn-danger w-100">Bloklash</button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% else %}
+                <tr><td colspan="9" class="text-center text-secondary py-4">Foydalanuvchi topilmadi</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
