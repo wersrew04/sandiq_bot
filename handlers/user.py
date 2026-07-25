@@ -475,7 +475,6 @@ async def help_menu(message: Message, bot: Bot):
         "• 5000 dan 100,000 so'm — 1.5%\n"
         "• 100,000 dan 500,000 so'm — 0.4%\n"
         "• 1 million so'mgacha — 0.01%\n\n"
-        f"💸 <b>Pul yechish sharti:</b> kamida {min_refs} ta do'st taklif qilish kerak.\n\n"
         "Bot ishlamay qolsa /start bosing."
     )
     await message.answer(text, parse_mode="HTML")
