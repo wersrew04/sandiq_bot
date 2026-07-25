@@ -9,6 +9,7 @@ from database import init_db
 from handlers import user, admin
 from bot_instance import bot
 from web.app import app as web_app
+app = web_app
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
