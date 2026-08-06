@@ -1,5 +1,7 @@
+import logging
+
 from aiogram import Router, F, Bot
-from aiogram.types import Message, CallbackQuery, ChatMemberUpdated
+from aiogram.types import Message, CallbackQuery, ChatMemberUpdated, ChatJoinRequest
 from aiogram.filters import CommandStart, Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -8,12 +10,21 @@ from aiogram.enums import ChatMemberStatus
 import database as db
 from keyboards import (
     main_menu, boxes_keyboard, after_open_keyboard,
-    balance_keyboard, referral_keyboard, cancel_kb, channel_subscribe_kb,
-    extra_channel_subscribe_kb
+    balance_keyboard, referral_keyboard, cancel_kb,
+    mandatory_channels_kb, extra_channel_subscribe_kb,
+    referral_menu_kb, referral_back_kb,
 )
 from utils.prize import get_random_prize
 from config import ADMIN_IDS
+from services.referral import (
+    process_referral,
+    get_referral_stats,
+    get_weekly_top,
+    build_share_text,
+    build_referral_link,
+)
 
+logger = logging.getLogger(__name__)
 router = Router()
 
 
@@ -22,16 +33,13 @@ class WithdrawStates(StatesGroup):
     waiting_amount = State()
 
 
-async def check_subscription(bot: Bot, user_id: int) -> bool:
-    """Majburiy obuna kanaliga obuna bo'lganligini tekshirish"""
-    channel_required = await db.get_setting("channel_required", "0")
-    if channel_required != "1":
-        return True
-    channel_id = await db.get_setting("channel_id", "")
-    if not channel_id:
-        return True
+async def _is_channel_member(bot: Bot, chat_id, user_id: int) -> bool:
     try:
-        member = await bot.get_chat_member(int(channel_id), user_id)
+        cid = int(chat_id)
+    except (TypeError, ValueError):
+        cid = chat_id
+    try:
+        member = await bot.get_chat_member(cid, user_id)
         return member.status in (
             ChatMemberStatus.MEMBER,
             ChatMemberStatus.ADMINISTRATOR,
@@ -39,6 +47,42 @@ async def check_subscription(bot: Bot, user_id: int) -> bool:
         )
     except Exception:
         return False
+
+
+async def is_channel_condition_met(bot: Bot, user_id: int, channel) -> bool:
+    """Bitta majburiy kanal uchun shart bajarilganligini tekshiradi.
+    Ochiq kanal - foydalanuvchi haqiqatan a'zo bo'lishi kerak.
+    Yopiq kanal - a'zo bo'lgani YOKI qo'shilish uchun so'rov yuborgani yetarli
+    (kanalga qabul qilinishi shart emas)."""
+    is_member = await _is_channel_member(bot, channel["chat_id"], user_id)
+    if channel["type"] == "closed":
+        if is_member:
+            return True
+        return await db.has_join_request(channel["chat_id"], user_id)
+    return is_member
+
+
+async def get_unmet_channels(bot: Bot, user_id: int):
+    """Hali sharti bajarilmagan barcha faol majburiy kanallar ro'yxatini qaytaradi"""
+    channels = await db.get_mandatory_channels(active_only=True)
+    unmet = []
+    for ch in channels:
+        if not await is_channel_condition_met(bot, user_id, ch):
+            unmet.append(ch)
+    return unmet
+
+
+async def check_subscription(bot: Bot, user_id: int) -> bool:
+    """Barcha faol majburiy kanallar (ochiq va yopiq) shartlari bajarilganligini tekshiradi"""
+    unmet = await get_unmet_channels(bot, user_id)
+    return len(unmet) == 0
+
+
+@router.chat_join_request()
+async def handle_chat_join_request(update: ChatJoinRequest):
+    """Foydalanuvchi yopiq (so'rov bilan qo'shiladigan) kanalga so'rov yuborganda
+    buni qayd etamiz - kanalga qabul qilinishini kutish shart emas."""
+    await db.record_join_request(update.chat.id, update.from_user.id)
 
 
 async def check_extra_subscription(bot: Bot, user_id: int) -> bool:
@@ -85,16 +129,15 @@ async def send_ad_if_exists(bot: Bot, user_id: int, button_key: str):
 
 
 async def require_channel(message_or_cb, bot: Bot) -> bool:
-    """Agar kanal majburiy bo'lsa va obuna bo'lmagan bo'lsa, xabar yuboradi"""
+    """Agar bajarilmagan majburiy kanal(lar) bo'lsa, xabar yuboradi"""
     user_id = message_or_cb.from_user.id
-    if await check_subscription(bot, user_id):
+    unmet = await get_unmet_channels(bot, user_id)
+    if not unmet:
         return True
-    channel_username = await db.get_setting("channel_username", "")
     text = (
-        "📢 Botdan foydalanish uchun kanalimizga obuna bo'ling!\n\n"
-        "Obuna bo'lgach ✅ Tekshirish tugmasini bosing."
+        "❌ Kechirasiz botimizdan foydalanishdan oldin ushbu kanallarga a'zo bo'lishingiz kerak."
     )
-    kb = channel_subscribe_kb(channel_username)
+    kb = mandatory_channels_kb(unmet)
     if isinstance(message_or_cb, Message):
         await message_or_cb.answer(text, reply_markup=kb)
     else:
@@ -131,6 +174,25 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext):
                 )
             except Exception:
                 pass
+            # Yangi referal tizimi (mavjud logikaga QO'SHIMCHA)
+            try:
+                ref_result = await process_referral(referred_by, user.id)
+                if ref_result.get("success"):
+                    extra_msg = ""
+                    if ref_result.get("milestones_granted"):
+                        names = ", ".join(
+                            m["name"] for m in ref_result["milestones_granted"]
+                        )
+                        extra_msg = f"\n🎁 Mukofotlar: {names}"
+                    try:
+                        await bot.send_message(
+                            referred_by,
+                            f"✅ Qo'shimcha +1 bonus quti berildi!{extra_msg}",
+                        )
+                    except Exception:
+                        pass
+            except Exception as e:
+                logger.exception("process_referral error: %s", e)
     else:
         await db.update_last_active(user.id)
 
@@ -157,15 +219,23 @@ async def cmd_start(message: Message, bot: Bot, state: FSMContext):
 
 @router.callback_query(F.data == "check_sub")
 async def check_sub_cb(callback: CallbackQuery, bot: Bot):
-    if await check_subscription(bot, callback.from_user.id):
+    unmet = await get_unmet_channels(bot, callback.from_user.id)
+    if not unmet:
         await callback.message.answer(
-            "✅ Obuna tasdiqlandi! Endi botdan foydalanishingiz mumkin.",
+            "✅ Barcha shartlar bajarildi! Endi botdan foydalanishingiz mumkin.",
             reply_markup=main_menu()
         )
         await callback.message.answer("Sandiqlardan birini tanlang:", reply_markup=boxes_keyboard())
-        await callback.answer("Obuna OK!")
+        await callback.answer("Tekshirildi!")
     else:
-        await callback.answer("❌ Hali obuna bo'lmadingiz!", show_alert=True)
+        names = ", ".join(
+            (f"@{c['username']}" if c["username"] else (c["title"] or str(c["chat_id"])))
+            for c in unmet
+        )
+        await callback.answer(
+            f"❌ Hali quyidagi shart(lar) bajarilmagan: {names}",
+            show_alert=True
+        )
 
 
 @router.callback_query(F.data == "check_extra_sub")
@@ -224,11 +294,11 @@ async def process_open_box(callback: CallbackQuery, bot: Bot):
     if user["is_blocked"]:
         await callback.answer("Bloklangansiz", show_alert=True)
         return
-    if not await check_subscription(bot, user_id):
-        channel_username = await db.get_setting("channel_username", "")
+    unmet = await get_unmet_channels(bot, user_id)
+    if unmet:
         await callback.message.answer(
-            "📢 Avval kanalga obuna bo'ling!",
-            reply_markup=channel_subscribe_kb(channel_username)
+            "📢 Avval quyidagi kanal(lar) bo'yicha shartni bajaring!",
+            reply_markup=mandatory_channels_kb(unmet)
         )
         await callback.answer()
         return
@@ -337,7 +407,6 @@ async def my_balance(message: Message, bot: Bot):
         f"🎁 Bepul ochishlar: <b>{user['free_opens']}</b>\n"
         f"🤝 Taklif qilingan do'stlar: <b>{user['referral_count']}</b> / {min_refs}\n"
         f"🏆 Jami yutganingiz: <b>{user['total_won']:,}</b> so'm\n\n"
-        f"♻️ Botni qayta tiklash: /start"
     )
     await message.answer(text, parse_mode="HTML", reply_markup=balance_keyboard())
 
@@ -475,6 +544,7 @@ async def help_menu(message: Message, bot: Bot):
         "• 5000 dan 100,000 so'm — 1.5%\n"
         "• 100,000 dan 500,000 so'm — 0.4%\n"
         "• 1 million so'mgacha — 0.01%\n\n"
+        f"💸 <b>Pul yechish sharti:</b> kamida {min_refs} ta do'st taklif qilish kerak.\n\n"
         "Bot ishlamay qolsa /start bosing."
     )
     await message.answer(text, parse_mode="HTML")
@@ -484,3 +554,153 @@ async def help_menu(message: Message, bot: Bot):
 async def cancel_any(message: Message, state: FSMContext):
     await state.clear()
     await message.answer("Bekor qilindi", reply_markup=main_menu())
+
+
+# ========== YANGI REFERAL TIZIMI ==========
+
+@router.message(F.text == "👥 Referallar")
+async def referral_system_menu(message: Message, bot: Bot):
+    """Yangi referal menyusi."""
+    user = await db.get_user(message.from_user.id)
+    if not user:
+        await message.answer("Avval /start bosing")
+        return
+    if user["is_blocked"]:
+        await message.answer("🚫 Bloklangansiz")
+        return
+    if not await require_channel(message, bot):
+        return
+
+    await db.update_last_active(message.from_user.id)
+    me = await bot.get_me()
+    stats = await get_referral_stats(message.from_user.id)
+
+    text = (
+        f"👥 <b>Referal tizimi</b>\n\n"
+        f"🔗 Sizning linkingiz:\n"
+        f"<code>{build_referral_link(me.username, message.from_user.id)}</code>\n\n"
+        f"📊 Jami referallar: <b>{stats['total']}</b>\n"
+        f"📅 Haftalik: <b>{stats['weekly']}</b>\n"
+        f"🟢 Faol: <b>{stats['active']}</b>\n\n"
+        f"Progress:\n"
+        f"{stats['progress_bar']} {stats['progress_pct']}%\n"
+    )
+    if stats["next_threshold"]:
+        text += (
+            f"Keyingi mukofot: <b>{stats['next_threshold']}</b> referal\n"
+            f"Qoldi: <b>{stats['remaining']}</b> ta"
+        )
+    else:
+        text += "🎉 Barcha mukofotlar olingan!"
+
+    await message.answer(
+        text,
+        parse_mode="HTML",
+        reply_markup=referral_menu_kb(me.username, message.from_user.id),
+    )
+
+
+@router.callback_query(F.data == "ref:menu")
+async def ref_menu_cb(callback: CallbackQuery, bot: Bot):
+    me = await bot.get_me()
+    stats = await get_referral_stats(callback.from_user.id)
+    text = (
+        f"👥 <b>Referal tizimi</b>\n\n"
+        f"📊 Jami: <b>{stats['total']}</b> | Haftalik: <b>{stats['weekly']}</b>\n"
+        f"{stats['progress_bar']} {stats['progress_pct']}%"
+    )
+    await callback.message.edit_text(
+        text,
+        parse_mode="HTML",
+        reply_markup=referral_menu_kb(me.username, callback.from_user.id),
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "ref:link")
+async def ref_link_cb(callback: CallbackQuery, bot: Bot):
+    me = await bot.get_me()
+    link = build_referral_link(me.username, callback.from_user.id)
+    share = build_share_text(me.username, callback.from_user.id)
+    text = (
+        f"🔗 <b>Sizning referal havolangiz:</b>\n\n"
+        f"<code>{link}</code>\n\n"
+        f"Ulashish matni:\n{share}"
+    )
+    await callback.message.edit_text(
+        text, parse_mode="HTML", reply_markup=referral_back_kb()
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "ref:stats")
+async def ref_stats_cb(callback: CallbackQuery):
+    stats = await get_referral_stats(callback.from_user.id)
+    text = (
+        f"📊 <b>Sizning statistikangiz</b>\n\n"
+        f"👥 Jami referallar: <b>{stats['total']}</b>\n"
+        f"📅 Haftalik referallar: <b>{stats['weekly']}</b>\n"
+        f"🟢 Faol referallar (30 kun): <b>{stats['active']}</b>\n"
+        f"🎁 Bonus qutilar (referaldan): <b>{stats['bonus_opens_from_ref']}</b>\n"
+        f"🏆 Olingan mukofotlar: <b>{len(stats['milestones'])}</b>"
+    )
+    await callback.message.edit_text(
+        text, parse_mode="HTML", reply_markup=referral_back_kb()
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "ref:progress")
+async def ref_progress_cb(callback: CallbackQuery):
+    stats = await get_referral_stats(callback.from_user.id)
+    text = (
+        f"📈 <b>Progress</b>\n\n"
+        f"👥 Referallar: <b>{stats['total']}</b>\n"
+        f"{stats['progress_bar']}\n\n"
+    )
+    if stats["next_threshold"]:
+        text += (
+            f"Keyingi mukofot: <b>{stats['next_threshold']}</b> referal\n"
+            f"Qoldi: <b>{stats['remaining']}</b> ta"
+        )
+    else:
+        text += "🎉 Barcha bosqichlar yakunlandi!"
+    await callback.message.edit_text(
+        text, parse_mode="HTML", reply_markup=referral_back_kb()
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "ref:top")
+async def ref_top_cb(callback: CallbackQuery):
+    top = await get_weekly_top(10)
+    if not top:
+        text = "🏆 <b>Haftalik TOP-10</b>\n\nHali bu hafta referal yo'q."
+    else:
+        lines = ["🏆 <b>Haftalik TOP-10</b>\n"]
+        for i, row in enumerate(top, 1):
+            name = row.get("full_name") or row.get("username") or str(row["user_id"])
+            lines.append(f"{i}. {name} — <b>{row['weekly_count']}</b> ta")
+        text = "\n".join(lines)
+    await callback.message.edit_text(
+        text, parse_mode="HTML", reply_markup=referral_back_kb()
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "ref:rewards")
+async def ref_rewards_cb(callback: CallbackQuery):
+    stats = await get_referral_stats(callback.from_user.id)
+    if not stats["milestones"]:
+        text = "🎁 <b>Mukofotlar</b>\n\nHali hech qanday bosqichli mukofot olinmagan."
+    else:
+        lines = ["🎁 <b>Olingan mukofotlar</b>\n"]
+        for m in stats["milestones"]:
+            lines.append(
+                f"✅ {m['threshold']} referal → {m['reward_name']} (+{m['reward_opens']} quti)"
+            )
+        text = "\n".join(lines)
+    await callback.message.edit_text(
+        text, parse_mode="HTML", reply_markup=referral_back_kb()
+    )
+    await callback.answer()

@@ -7,6 +7,7 @@ def main_menu():
     builder.button(text="📦 Sandiqni ochish")
     builder.button(text="💰 Meni hisobim")
     builder.button(text="🤝 Ko'proq sandiq ochish")
+    builder.button(text="👥 Referallar")
     builder.button(text="❓ Yordam")
     builder.adjust(2)
     return builder.as_markup(resize_keyboard=True)
@@ -43,7 +44,32 @@ def channel_subscribe_kb(channel_username: str):
     builder = InlineKeyboardBuilder()
     if channel_username:
         url = f"https://t.me/{channel_username.lstrip('@')}"
-        builder.button(text="📢 Kanalga obuna bo'lish", url=url)
+        builder.button(text="So'rov yuborish", url=url)
+    builder.button(text="✅ Tekshirish", callback_data="check_sub")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def mandatory_channels_kb(channels):
+    """Hali shart bajarilmagan majburiy kanallar ro'yxati uchun klaviatura.
+    Ochiq kanal -> 'Obuna bo'lish' (haqiqiy a'zolik talab qilinadi).
+    Yopiq kanal -> 'So'rov yuborish' (faqat qo'shilish so'rovi yuborilsa yetarli,
+    kanalga qabul qilinishi shart emas)."""
+    builder = InlineKeyboardBuilder()
+    for ch in channels:
+        title = ch["title"] or (f"@{ch['username']}" if ch["username"] else "Kanal")
+        if ch["type"] == "closed":
+            url = ch["invite_link"] or (
+                f"https://t.me/{ch['username'].lstrip('@')}" if ch["username"] else None
+            )
+            label = f"🔒 So'rov yuborish: {title}"
+        else:
+            url = (
+                f"https://t.me/{ch['username'].lstrip('@')}" if ch["username"] else ch["invite_link"]
+            )
+            label = f"📢 Obuna bo'lish: {title}"
+        if url:
+            builder.button(text=label, url=url)
     builder.button(text="✅ Tekshirish", callback_data="check_sub")
     builder.adjust(1)
     return builder.as_markup()
@@ -54,7 +80,7 @@ def extra_channel_subscribe_kb(channel_username: str):
     builder = InlineKeyboardBuilder()
     if channel_username:
         url = f"https://t.me/{channel_username.lstrip('@')}"
-        builder.button(text="📢 Kanalga obuna bo'lish", url=url)
+        builder.button(text="So'rov yuborish", url=url)
     builder.button(text="✅ Tekshirish", callback_data="check_extra_sub")
     builder.adjust(1)
     return builder.as_markup()
@@ -64,12 +90,23 @@ def admin_menu():
     builder = InlineKeyboardBuilder()
     builder.button(text="📊 Statistika", callback_data="admin:stats")
     builder.button(text="👥 Foydalanuvchilar", callback_data="admin:users")
+    builder.button(text="🏆 Top ro'yxatlar", callback_data="admin:top")
+    builder.button(text="👥 Referal statistikasi", callback_data="admin:ref_stats")
     builder.button(text="📨 Xabar yuborish", callback_data="admin:broadcast")
     builder.button(text="📢 Reklama sozlash", callback_data="admin:ads")
     builder.button(text="⚙️ Sozlamalar", callback_data="admin:settings")
     builder.button(text="📺 Kanal sozlash", callback_data="admin:channel")
     builder.button(text="💸 Yechib olishlar", callback_data="admin:withdraws")
     builder.adjust(2)
+    return builder.as_markup()
+
+
+def top_menu_kb():
+    builder = InlineKeyboardBuilder()
+    builder.button(text="🤝 Top referral", callback_data="top:referral")
+    builder.button(text="💰 Top balans", callback_data="top:balance")
+    builder.button(text="◀️ Orqaga", callback_data="admin:back")
+    builder.adjust(1)
     return builder.as_markup()
 
 
@@ -140,3 +177,28 @@ def cancel_kb():
     builder = ReplyKeyboardBuilder()
     builder.button(text="❌ Bekor qilish")
     return builder.as_markup(resize_keyboard=True)
+
+
+def referral_menu_kb(bot_username: str, user_id: int) -> InlineKeyboardMarkup:
+    """Yangi referal menyusi klaviaturasi."""
+    link = f"https://t.me/{bot_username}?start={user_id}"
+    share_url = (
+        f"https://t.me/share/url?url={link}"
+        f"&text=%F0%9F%8E%81%20Men%20bu%20bot%20orqali%20sovrin%20olyapman!"
+        f"%20Siz%20ham%20qo%27shiling."
+    )
+    builder = InlineKeyboardBuilder()
+    builder.button(text="🔗 Mening referal havolam", callback_data="ref:link")
+    builder.button(text="📊 Statistikam", callback_data="ref:stats")
+    builder.button(text="📈 Progress", callback_data="ref:progress")
+    builder.button(text="🏆 Haftalik TOP-10", callback_data="ref:top")
+    builder.button(text="🎁 Mukofotlarim", callback_data="ref:rewards")
+    builder.button(text="📤 Ulashish", url=share_url)
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def referral_back_kb() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="◀️ Orqaga", callback_data="ref:menu")
+    return builder.as_markup()

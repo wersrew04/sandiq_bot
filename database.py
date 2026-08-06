@@ -69,6 +69,31 @@ async def init_db():
                 created_at TEXT
             )
         """)
+        # Bir nechta majburiy kanal - har biri 'open' (a'zolik shart) yoki
+        # 'closed' (yopiq, faqat qo'shilish so'rovi yuborilgani yetarli) turida bo'lishi mumkin
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS mandatory_channels (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chat_id TEXT NOT NULL,
+                username TEXT,
+                title TEXT,
+                type TEXT DEFAULT 'open',
+                invite_link TEXT,
+                is_active INTEGER DEFAULT 1,
+                position INTEGER DEFAULT 0,
+                created_at TEXT
+            )
+        """)
+        # Yopiq kanallar uchun - foydalanuvchi qo'shilish so'rovini yuborganini
+        # qayd etib boradi (chat_join_request update orqali to'ldiriladi)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS join_requests (
+                chat_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                created_at TEXT,
+                PRIMARY KEY (chat_id, user_id)
+            )
+        """)
 
         defaults = {
             "min_withdraw": str(MIN_WITHDRAW),
@@ -87,6 +112,38 @@ async def init_db():
         }
         for k, v in defaults.items():
             await db.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
+
+        # Migratsiya: eski bitta "majburiy obuna kanali" sozlamasini yangi
+        # mandatory_channels jadvaliga bir martalik o'tkazish
+        async with db.execute(
+            "SELECT value FROM settings WHERE key = '_migrated_mandatory_channels'"
+        ) as cur:
+            migrated_row = await cur.fetchone()
+        if not migrated_row:
+            async with db.execute("SELECT value FROM settings WHERE key = 'channel_id'") as cur:
+                ch_row = await cur.fetchone()
+            legacy_ch_id = ch_row[0] if ch_row else ""
+            if legacy_ch_id:
+                async with db.execute("SELECT COUNT(*) FROM mandatory_channels") as cur:
+                    existing_count = (await cur.fetchone())[0]
+                if existing_count == 0:
+                    async with db.execute("SELECT value FROM settings WHERE key = 'channel_username'") as cur:
+                        u_row = await cur.fetchone()
+                    async with db.execute("SELECT value FROM settings WHERE key = 'channel_required'") as cur:
+                        r_row = await cur.fetchone()
+                    legacy_username = u_row[0] if u_row else ""
+                    legacy_required = r_row[0] if r_row else "0"
+                    await db.execute("""
+                        INSERT INTO mandatory_channels
+                            (chat_id, username, title, type, is_active, position, created_at)
+                        VALUES (?, ?, ?, 'open', ?, 0, ?)
+                    """, (
+                        legacy_ch_id, legacy_username, legacy_username or legacy_ch_id,
+                        1 if legacy_required == "1" else 0, datetime.now().isoformat()
+                    ))
+            await db.execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES ('_migrated_mandatory_channels', '1')"
+            )
         await db.commit()
 
 
@@ -341,3 +398,113 @@ async def get_all_user_ids():
         async with db.execute("SELECT user_id FROM users WHERE is_blocked = 0") as cursor:
             rows = await cursor.fetchall()
             return [r[0] for r in rows]
+
+
+# ========== MAJBURIY KANALLAR (bir nechtasi bo'lishi mumkin) ==========
+
+async def add_mandatory_channel(chat_id, username: str, title: str,
+                                 type_: str = "open", invite_link: str = None) -> int:
+    """Yangi majburiy kanal qo'shadi. type_: 'open' (a'zolik shart) yoki
+    'closed' (yopiq, faqat qo'shilish so'rovi yetarli)."""
+    now = datetime.now().isoformat()
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute("SELECT COALESCE(MAX(position), -1) FROM mandatory_channels") as cur:
+            max_pos = (await cur.fetchone())[0]
+        cursor = await db.execute("""
+            INSERT INTO mandatory_channels
+                (chat_id, username, title, type, invite_link, is_active, position, created_at)
+            VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+        """, (str(chat_id), username or "", title or "", type_, invite_link, max_pos + 1, now))
+        await db.commit()
+        return cursor.lastrowid
+
+
+async def get_mandatory_channels(active_only: bool = False):
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        query = "SELECT * FROM mandatory_channels"
+        if active_only:
+            query += " WHERE is_active = 1"
+        query += " ORDER BY position ASC, id ASC"
+        async with db.execute(query) as cursor:
+            return await cursor.fetchall()
+
+
+async def get_mandatory_channel(channel_id: int):
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("SELECT * FROM mandatory_channels WHERE id = ?", (channel_id,)) as cursor:
+            return await cursor.fetchone()
+
+
+async def toggle_mandatory_channel(channel_id: int):
+    """Kanalni faol/nofaol qiladi. Yangi holatni (0/1) qaytaradi, topilmasa None."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("SELECT is_active FROM mandatory_channels WHERE id = ?", (channel_id,)) as cursor:
+            row = await cursor.fetchone()
+        if not row:
+            return None
+        new_val = 0 if row["is_active"] else 1
+        await db.execute("UPDATE mandatory_channels SET is_active = ? WHERE id = ?", (new_val, channel_id))
+        await db.commit()
+        return new_val
+
+
+async def delete_mandatory_channel(channel_id: int):
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("DELETE FROM mandatory_channels WHERE id = ?", (channel_id,))
+        await db.commit()
+
+
+async def set_channel_invite_link(channel_id: int, invite_link: str):
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("UPDATE mandatory_channels SET invite_link = ? WHERE id = ?", (invite_link, channel_id))
+        await db.commit()
+
+
+async def record_join_request(chat_id, user_id: int):
+    """Foydalanuvchi yopiq kanalga qo'shilish so'rovini yuborganda chaqiriladi."""
+    now = datetime.now().isoformat()
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("""
+            INSERT OR REPLACE INTO join_requests (chat_id, user_id, created_at) VALUES (?, ?, ?)
+        """, (str(chat_id), user_id, now))
+        await db.commit()
+
+
+async def has_join_request(chat_id, user_id: int) -> bool:
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute(
+            "SELECT 1 FROM join_requests WHERE chat_id = ? AND user_id = ?",
+            (str(chat_id), user_id)
+        ) as cursor:
+            return (await cursor.fetchone()) is not None
+
+
+# ========== TOP RO'YXATLAR ==========
+
+async def get_top_by_referral(limit: int = 10):
+    """Eng ko'p do'st taklif qilgan foydalanuvchilar ro'yxati."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("""
+            SELECT user_id, username, full_name, referral_count, balance
+            FROM users
+            ORDER BY referral_count DESC, user_id ASC
+            LIMIT ?
+        """, (limit,)) as cursor:
+            return await cursor.fetchall()
+
+
+async def get_top_by_balance(limit: int = 10):
+    """Eng yuqori balansga ega foydalanuvchilar ro'yxati."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("""
+            SELECT user_id, username, full_name, balance, referral_count, total_won
+            FROM users
+            ORDER BY balance DESC, user_id ASC
+            LIMIT ?
+        """, (limit,)) as cursor:
+            return await cursor.fetchall()

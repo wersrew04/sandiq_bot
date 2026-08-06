@@ -37,21 +37,14 @@
             </select>
         </div>
         <div class="col-12"><hr class="border-secondary"></div>
-        <div class="col-12"><h6 class="text-secondary">📢 Majburiy obuna kanali (botdan foydalanish uchun shart)</h6></div>
-        <div class="col-md-6">
-            <label class="form-label">Kanal ID</label>
-            <input type="text" name="channel_id" class="form-control" value="{{ s.channel_id }}" placeholder="-1001234567890">
-        </div>
-        <div class="col-md-6">
-            <label class="form-label">Kanal username</label>
-            <input type="text" name="channel_username" class="form-control" value="{{ s.channel_username }}" placeholder="mychannel">
-        </div>
-        <div class="col-md-6">
-            <label class="form-label">Majburiy obuna</label>
-            <select name="channel_required" class="form-select">
-                <option value="0" {% if s.channel_required == '0' %}selected{% endif %}>O'chirilgan</option>
-                <option value="1" {% if s.channel_required == '1' %}selected{% endif %}>Yoqilgan</option>
-            </select>
+        <div class="col-12">
+            <div class="alert alert-info d-flex justify-content-between align-items-center mb-0">
+                <div>
+                    📢 <b>Majburiy kanallar</b> (bir nechtasi, ochiq/yopiq turlarda) endi
+                    alohida sahifada boshqariladi.
+                </div>
+                <a href="/channels" class="btn btn-sm btn-primary ms-3">Boshqarish →</a>
+            </div>
         </div>
         <div class="col-12"><hr class="border-secondary"></div>
         <div class="col-12"><h6 class="text-secondary">🔓 Shart kanali (bepul ochish tugagach qo'shimcha ochish uchun — birinchisidan ALOHIDA)</h6></div>

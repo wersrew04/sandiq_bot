@@ -106,9 +106,6 @@ async def settings_page(request: Request, _: bool = Depends(require_login)):
         "referral_bonus": await db.get_setting("referral_bonus", "500"),
         "referral_extra_opens": await db.get_setting("referral_extra_opens", "2"),
         "extra_open_condition": await db.get_setting("extra_open_condition", "referral"),
-        "channel_id": await db.get_setting("channel_id", ""),
-        "channel_username": await db.get_setting("channel_username", ""),
-        "channel_required": await db.get_setting("channel_required", "0"),
         "extra_channel_id": await db.get_setting("extra_channel_id", ""),
         "extra_channel_username": await db.get_setting("extra_channel_username", ""),
         "channel_condition_opens": await db.get_setting("channel_condition_opens", "2"),
@@ -126,13 +123,110 @@ async def settings_save(request: Request, _: bool = Depends(require_login)):
     keys = [
         "min_withdraw", "min_referrals_withdraw", "default_free_opens",
         "referral_bonus", "referral_extra_opens", "extra_open_condition",
-        "channel_id", "channel_username", "channel_required",
         "extra_channel_id", "extra_channel_username", "channel_condition_opens"
     ]
     for k in keys:
         if k in form:
             await db.set_setting(k, str(form[k]))
     return RedirectResponse("/settings?ok=1", status_code=302)
+
+
+# ========== MAJBURIY KANALLAR ==========
+
+@app.get("/channels", response_class=HTMLResponse)
+async def channels_page(request: Request, _: bool = Depends(require_login)):
+    channels = await db.get_mandatory_channels()
+    return templates.TemplateResponse("channels.html", {
+        "request": request,
+        "channels": channels,
+        "page": "channels",
+        "bot_ok": bot is not None
+    })
+
+
+@app.post("/channels/add")
+async def channels_add(
+    request: Request,
+    chat_id: str = Form(...),
+    username: str = Form(""),
+    title: str = Form(""),
+    type: str = Form("open"),
+    _: bool = Depends(require_login)
+):
+    chat_id = chat_id.strip()
+    username = username.strip().lstrip("@")
+    title = title.strip()
+    invite_link = None
+
+    if bot is not None:
+        try:
+            chat = await bot.get_chat(int(chat_id))
+            username = chat.username or username
+            title = chat.title or title
+        except Exception:
+            pass
+
+    if type == "closed" and bot is not None:
+        try:
+            link = await bot.create_chat_invite_link(
+                chat_id=int(chat_id),
+                name="Bot - so'rov havolasi",
+                creates_join_request=True
+            )
+            invite_link = link.invite_link
+        except Exception:
+            invite_link = None
+
+    await db.add_mandatory_channel(chat_id, username, title, type, invite_link)
+    return RedirectResponse("/channels", status_code=302)
+
+
+@app.post("/channels/{cid}/toggle")
+async def channels_toggle(request: Request, cid: int, _: bool = Depends(require_login)):
+    await db.toggle_mandatory_channel(cid)
+    return RedirectResponse("/channels", status_code=302)
+
+
+@app.post("/channels/{cid}/delete")
+async def channels_delete(request: Request, cid: int, _: bool = Depends(require_login)):
+    await db.delete_mandatory_channel(cid)
+    return RedirectResponse("/channels", status_code=302)
+
+
+@app.post("/channels/{cid}/link")
+async def channels_set_link(request: Request, cid: int, invite_link: str = Form(""), _: bool = Depends(require_login)):
+    await db.set_channel_invite_link(cid, invite_link.strip() or None)
+    return RedirectResponse("/channels", status_code=302)
+
+
+@app.post("/channels/{cid}/relink")
+async def channels_relink(request: Request, cid: int, _: bool = Depends(require_login)):
+    ch = await db.get_mandatory_channel(cid)
+    if ch and bot is not None:
+        try:
+            link = await bot.create_chat_invite_link(
+                chat_id=int(ch["chat_id"]),
+                name="Bot - so'rov havolasi",
+                creates_join_request=True
+            )
+            await db.set_channel_invite_link(cid, link.invite_link)
+        except Exception:
+            pass
+    return RedirectResponse("/channels", status_code=302)
+
+
+# ========== TOP RO'YXATLAR ==========
+
+@app.get("/top", response_class=HTMLResponse)
+async def top_page(request: Request, _: bool = Depends(require_login)):
+    top_referral = await db.get_top_by_referral(20)
+    top_balance = await db.get_top_by_balance(20)
+    return templates.TemplateResponse("top.html", {
+        "request": request,
+        "top_referral": top_referral,
+        "top_balance": top_balance,
+        "page": "top"
+    })
 
 
 @app.get("/withdraws", response_class=HTMLResponse)

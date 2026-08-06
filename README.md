@@ -53,3 +53,30 @@ Default parol: `admin123` (o'zgartiring!)
 1. Port 8080 ochiq bo'lsin (firewall)
 2. Kanal ulash uchun bot kanalda admin
 3. Production da WEB_PASSWORD ni albatta o'zgartiring
+
+---
+
+## Yangi Referal Tizimi (qo'shilgan)
+
+### Xususiyatlar
+- Yagona referal link (`?start=USER_ID`)
+- Anti-fraud: self, duplicate, fake, qayta start
+- Ikki tomonlama bonus: +1 bonus quti (referrer) + +1 Welcome quti (yangi)
+- Bosqichli mukofotlar: 3/5/10/25/50 → O'rta/Katta/Premium/Mega/Super
+- Progress paneli
+- Haftalik TOP-10 (avtomatik dushanba reset)
+- To'liq statistika (jami / haftalik / faol)
+- Admin: Referal statistikasi bo'limi
+- Eski referallar migratsiya qilinadi (statistika 0 bo'lib qolmaydi)
+
+### Yangi fayllar
+- `services/referral.py` — asosiy modul
+- `services/__init__.py`
+
+### O'zgargan
+- `main.py` — init_referral_tables
+- `keyboards.py` — 👥 Referallar tugmasi + referral_menu_kb
+- `handlers/user.py` — process_referral + yangi menyu
+- `handlers/admin.py` — admin:ref_stats
+
+Mavjud create_user / referral_bonus / free_opens logikasi **o'zgartirilmagan**.

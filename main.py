@@ -9,7 +9,7 @@ from database import init_db
 from handlers import user, admin
 from bot_instance import bot
 from web.app import app as web_app
-app = web_app
+from services.referral import init_referral_tables
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -44,7 +44,8 @@ async def run_web():
 
 async def main():
     await init_db()
-    logger.info("Database tayyor")
+    await init_referral_tables()
+    logger.info("Database tayyor (referral tables + migration)")
 
     await asyncio.gather(
         run_bot(),
