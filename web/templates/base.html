@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Sandiq Admin{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <style>
+        body { background: #0f1117; color: #e4e6eb; min-height: 100vh; }
+        .sidebar { background: #1a1d27; min-height: 100vh; border-right: 1px solid #2a2d3a; }
+        .sidebar a { color: #a0a4b8; text-decoration: none; padding: 12px 20px; display: block; border-radius: 8px; margin: 4px 8px; }
+        .sidebar a:hover, .sidebar a.active { background: #2d3148; color: #fff; }
+        .card { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 12px; }
+        .card-stat { text-align: center; padding: 20px; }
+        .card-stat .num { font-size: 1.8rem; font-weight: 700; color: #6c9eff; }
+        .card-stat .label { color: #8b8fa3; font-size: 0.85rem; }
+        .table { color: #e4e6eb; }
+        .table > :not(caption) > * > * { background: transparent; border-color: #2a2d3a; }
+        .btn-primary { background: #4f7cff; border: none; }
+        .btn-primary:hover { background: #3d6aef; }
+        .form-control, .form-select { background: #12141c; border-color: #2a2d3a; color: #e4e6eb; }
+        .form-control:focus, .form-select:focus { background: #12141c; border-color: #4f7cff; color: #e4e6eb; box-shadow: none; }
+        .navbar-brand { font-weight: 700; color: #6c9eff !important; }
+        .badge-ok { background: #22c55e; }
+        .badge-no { background: #ef4444; }
+    </style>
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-md-2 sidebar py-3">
+            <div class="px-3 mb-4">
+                <span class="navbar-brand fs-5">🎁 Sandiq Admin</span>
+            </div>
+            <a href="/" class="{% if page == 'dashboard' %}active{% endif %}"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a>
+            <a href="/users" class="{% if page == 'users' %}active{% endif %}"><i class="bi bi-people me-2"></i>Foydalanuvchilar</a>
+            <a href="/top" class="{% if page == 'top' %}active{% endif %}"><i class="bi bi-trophy me-2"></i>Top ro'yxatlar</a>
+            <a href="/withdraws" class="{% if page == 'withdraws' %}active{% endif %}"><i class="bi bi-cash-stack me-2"></i>Yechib olishlar</a>
+            <a href="/channels" class="{% if page == 'channels' %}active{% endif %}"><i class="bi bi-broadcast me-2"></i>Majburiy kanallar</a>
+            <a href="/settings" class="{% if page == 'settings' %}active{% endif %}"><i class="bi bi-gear me-2"></i>Sozlamalar</a>
+            <a href="/ads" class="{% if page == 'ads' %}active{% endif %}"><i class="bi bi-megaphone me-2"></i>Reklamalar</a>
+            <a href="/broadcast" class="{% if page == 'broadcast' %}active{% endif %}"><i class="bi bi-send me-2"></i>Rassilka</a>
+            <hr class="border-secondary mx-3">
+            <a href="/logout"><i class="bi bi-box-arrow-left me-2"></i>Chiqish</a>
+        </div>
+        <div class="col-md-10 p-4">
+            {% block content %}{% endblock %}
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

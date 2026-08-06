@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Top ro'yxatlar — Sandiq Admin{% endblock %}
+{% block content %}
+<h4 class="mb-4">🏆 Top ro'yxatlar</h4>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="p-3 border-bottom border-secondary">
+                <h6 class="mb-0">🤝 Top-20 — referral bo'yicha</h6>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Foydalanuvchi</th>
+                            <th>Referral</th>
+                            <th>Balans</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for u in top_referral %}
+                        <tr>
+                            <td>
+                                {% if loop.index == 1 %}🥇{% elif loop.index == 2 %}🥈{% elif loop.index == 3 %}🥉{% else %}{{ loop.index }}{% endif %}
+                            </td>
+                            <td>
+                                {{ u.full_name or '-' }}<br>
+                                <span class="text-secondary">@{{ u.username or '-' }} · <code>{{ u.user_id }}</code></span>
+                            </td>
+                            <td><b>{{ u.referral_count }}</b></td>
+                            <td>{{ "{:,}".format(u.balance) }}</td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="4" class="text-center text-secondary py-4">Foydalanuvchi topilmadi</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="p-3 border-bottom border-secondary">
+                <h6 class="mb-0">💰 Top-20 — balans bo'yicha</h6>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Foydalanuvchi</th>
+                            <th>Balans</th>
+                            <th>Referral</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for u in top_balance %}
+                        <tr>
+                            <td>
+                                {% if loop.index == 1 %}🥇{% elif loop.index == 2 %}🥈{% elif loop.index == 3 %}🥉{% else %}{{ loop.index }}{% endif %}
+                            </td>
+                            <td>
+                                {{ u.full_name or '-' }}<br>
+                                <span class="text-secondary">@{{ u.username or '-' }} · <code>{{ u.user_id }}</code></span>
+                            </td>
+                            <td><b>{{ "{:,}".format(u.balance) }}</b></td>
+                            <td>{{ u.referral_count }}</td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="4" class="text-center text-secondary py-4">Foydalanuvchi topilmadi</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

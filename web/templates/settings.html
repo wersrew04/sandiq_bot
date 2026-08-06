@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Sozlamalar — Sandiq Admin{% endblock %}
+{% block content %}
+<h4 class="mb-4">⚙️ Sozlamalar</h4>
+{% if request.query_params.get('ok') %}
+<div class="alert alert-success">Saqlandi!</div>
+{% endif %}
+<div class="card p-4">
+<form method="post" action="/settings">
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label">Minimal yechib olish (so'm)</label>
+            <input type="number" name="min_withdraw" class="form-control" value="{{ s.min_withdraw }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Min. do'st (pul yechish uchun)</label>
+            <input type="number" name="min_referrals_withdraw" class="form-control" value="{{ s.min_referrals_withdraw }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Boshlang'ich free open</label>
+            <input type="number" name="default_free_opens" class="form-control" value="{{ s.default_free_opens }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Referral bonus (so'm)</label>
+            <input type="number" name="referral_bonus" class="form-control" value="{{ s.referral_bonus }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Referral extra open</label>
+            <input type="number" name="referral_extra_opens" class="form-control" value="{{ s.referral_extra_opens }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Qo'shimcha ochish sharti</label>
+            <select name="extra_open_condition" class="form-select">
+                <option value="referral" {% if s.extra_open_condition == 'referral' %}selected{% endif %}>Faqat referral</option>
+                <option value="channel" {% if s.extra_open_condition == 'channel' %}selected{% endif %}>Faqat kanal</option>
+                <option value="none" {% if s.extra_open_condition == 'none' %}selected{% endif %}>Shart yo'q</option>
+            </select>
+        </div>
+        <div class="col-12"><hr class="border-secondary"></div>
+        <div class="col-12">
+            <div class="alert alert-info d-flex justify-content-between align-items-center mb-0">
+                <div>
+                    📢 <b>Majburiy kanallar</b> (bir nechtasi, ochiq/yopiq turlarda) endi
+                    alohida sahifada boshqariladi.
+                </div>
+                <a href="/channels" class="btn btn-sm btn-primary ms-3">Boshqarish →</a>
+            </div>
+        </div>
+        <div class="col-12"><hr class="border-secondary"></div>
+        <div class="col-12"><h6 class="text-secondary">🔓 Shart kanali (bepul ochish tugagach qo'shimcha ochish uchun — birinchisidan ALOHIDA)</h6></div>
+        <div class="col-md-6">
+            <label class="form-label">Kanal ID</label>
+            <input type="text" name="extra_channel_id" class="form-control" value="{{ s.extra_channel_id }}" placeholder="-1009876543210">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Kanal username</label>
+            <input type="text" name="extra_channel_username" class="form-control" value="{{ s.extra_channel_username }}" placeholder="mychannel2">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Bonus (necha ta qo'shimcha ochish)</label>
+            <input type="number" name="channel_condition_opens" class="form-control" value="{{ s.channel_condition_opens }}">
+        </div>
+        <div class="col-12">
+            <button type="submit" class="btn btn-primary px-4">💾 Saqlash</button>
+        </div>
+    </div>
+</form>
+</div>
+{% endblock %}

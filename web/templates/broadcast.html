@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Rassilka — Sandiq Admin{% endblock %}
+{% block content %}
+<h4 class="mb-4">📨 Rassilka</h4>
+{% if result %}
+<div class="alert alert-info">{{ result }}</div>
+{% endif %}
+<div class="card p-4">
+    <p class="text-secondary">Bu yerdan yuborilgan matn barcha (bloklanmagan) foydalanuvchilarga to'g'ridan-to'g'ri yuboriladi. HTML teglar (&lt;b&gt;, &lt;i&gt; va h.k.) qo'llab-quvvatlanadi.</p>
+    <p class="text-secondary">Forward yoki media rassilka uchun Telegram <code>/admin</code> panelidan foydalaning.</p>
+    <form method="post" action="/broadcast">
+        <div class="mb-3">
+            <label class="form-label">Xabar matni</label>
+            <textarea name="text" class="form-control" rows="4" placeholder="Xabar matni..." required></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">📨 Hammaga yuborish</button>
+    </form>
+</div>
+{% endblock %}

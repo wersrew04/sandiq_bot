@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Majburiy kanallar — Sandiq Admin{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="mb-0">📢 Majburiy kanallar</h4>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addChannelModal">
+        ➕ Kanal qo'shish
+    </button>
+</div>
+
+{% if not bot_ok %}
+<div class="alert alert-warning">
+    ⚠️ BOT_TOKEN sozlanmagan — kanal ma'lumotlari (nomi/username) va so'rov havolalari
+    avtomatik olinmaydi, faqat qo'lda kiritilgan qiymatlar saqlanadi.
+</div>
+{% endif %}
+
+<div class="alert alert-secondary">
+    <b>🔓 Ochiq kanal</b> — foydalanuvchi botdan foydalanishi uchun kanalga haqiqatan a'zo bo'lishi shart.<br>
+    <b>🔒 Yopiq kanal</b> — kanal "so'rovlarni tasdiqlash" rejimida bo'ladi; foydalanuvchi shunchaki
+    qo'shilish so'rovini yuborsa yetarli, kanalga qabul qilinishini kutish shart emas.
+    Bot kanalda <b>admin</b> bo'lishi va so'rov havolasini yaratish uchun
+    "Foydalanuvchilarni taklif qilish" huquqiga ega bo'lishi kerak.
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Nomi / Username</th>
+                    <th>Chat ID</th>
+                    <th>Turi</th>
+                    <th>Holati</th>
+                    <th>So'rov havolasi</th>
+                    <th>Amallar</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for ch in channels %}
+                <tr>
+                    <td>{{ ch.id }}</td>
+                    <td>
+                        {{ ch.title or '-' }}<br>
+                        <span class="text-secondary">{% if ch.username %}@{{ ch.username }}{% else %}username yo'q{% endif %}</span>
+                    </td>
+                    <td><code>{{ ch.chat_id }}</code></td>
+                    <td>
+                        {% if ch.type == 'closed' %}
+                        <span class="badge bg-warning text-dark">🔒 Yopiq</span>
+                        {% else %}
+                        <span class="badge bg-info text-dark">🔓 Ochiq</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if ch.is_active %}
+                        <span class="badge badge-ok">Faol</span>
+                        {% else %}
+                        <span class="badge badge-no">O'chirilgan</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if ch.type == 'closed' %}
+                            {% if ch.invite_link %}
+                            <a href="{{ ch.invite_link }}" target="_blank" class="text-truncate d-inline-block" style="max-width:180px;">{{ ch.invite_link }}</a>
+                            {% else %}
+                            <span class="text-danger">o'rnatilmagan</span>
+                            {% endif %}
+                        {% else %}
+                        <span class="text-secondary">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="d-flex gap-1 flex-wrap">
+                            <form method="post" action="/channels/{{ ch.id }}/toggle">
+                                {% if ch.is_active %}
+                                <button class="btn btn-sm btn-outline-warning">⛔ O'chirish</button>
+                                {% else %}
+                                <button class="btn btn-sm btn-outline-success">✅ Yoqish</button>
+                                {% endif %}
+                            </form>
+                            {% if ch.type == 'closed' %}
+                            <form method="post" action="/channels/{{ ch.id }}/relink">
+                                <button class="btn btn-sm btn-outline-light">🔗 Avto-havola</button>
+                            </form>
+                            <button class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#link{{ ch.id }}">✏️ Havola</button>
+                            {% endif %}
+                            <form method="post" action="/channels/{{ ch.id }}/delete" onsubmit="return confirm('Bu kanalni o\'chirib tashlaysizmi?');">
+                                <button class="btn btn-sm btn-outline-danger">🗑</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% if ch.type == 'closed' %}
+                <div class="modal fade" id="link{{ ch.id }}" tabindex="-1">
+                    <div class="modal-dialog">
+                        <div class="modal-content bg-dark text-light">
+                            <div class="modal-header border-secondary">
+                                <h5 class="modal-title">So'rov havolasini o'rnatish — #{{ ch.id }}</h5>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <form method="post" action="/channels/{{ ch.id }}/link">
+                                    <label class="form-label">Havola (https://t.me/+xxxxxxxx)</label>
+                                    <div class="input-group">
+                                        <input type="text" name="invite_link" class="form-control" value="{{ ch.invite_link or '' }}">
+                                        <button class="btn btn-primary">Saqlash</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            {% else %}
+                <tr><td colspan="7" class="text-center text-secondary py-4">Hozircha kanal qo'shilmagan</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Add channel modal -->
+<div class="modal fade" id="addChannelModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content bg-dark text-light">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title">➕ Yangi majburiy kanal</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form method="post" action="/channels/add">
+                    <div class="mb-3">
+                        <label class="form-label">Chat ID</label>
+                        <input type="text" name="chat_id" class="form-control" placeholder="-1001234567890" required>
+                        <div class="form-text">Kanal ID sini @userinfobot orqali yoki kanaldan Telegram Desktopga xabar forward qilib bilib olishingiz mumkin.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Username (ixtiyoriy, ochiq kanallar uchun tavsiya etiladi)</label>
+                        <input type="text" name="username" class="form-control" placeholder="mychannel">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Nomi (ixtiyoriy)</label>
+                        <input type="text" name="title" class="form-control" placeholder="Mening kanalim">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Turi</label>
+                        <select name="type" class="form-select">
+                            <option value="open">🔓 Ochiq — a'zolik shart</option>
+                            <option value="closed">🔒 Yopiq — so'rov yuborish yetarli</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Qo'shish</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

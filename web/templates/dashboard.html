@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Sandiq Admin{% endblock %}
+{% block content %}
+<h4 class="mb-4">📊 Dashboard</h4>
+<div class="row g-3">
+    <div class="col-md-3">
+        <div class="card card-stat">
+            <div class="num">{{ stats.total_users }}</div>
+            <div class="label">Jami foydalanuvchilar</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat">
+            <div class="num">{{ stats.active_users }}</div>
+            <div class="label">Aktiv</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat">
+            <div class="num">{{ stats.blocked_users }}</div>
+            <div class="label">Bloklangan</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat">
+            <div class="num">{{ stats.total_referrals }}</div>
+            <div class="label">Jami referral</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat">
+            <div class="num">{{ "{:,}".format(stats.total_balance) }}</div>
+            <div class="label">Jami balans (so'm)</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat">
+            <div class="num">{{ "{:,}".format(stats.total_won) }}</div>
+            <div class="label">Jami yutuqlar</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat">
+            <div class="num">{{ stats.total_opens }}</div>
+            <div class="label">Ochilgan sandiqlar</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat">
+            <div class="num">{{ stats.pending_withdraws }}</div>
+            <div class="label">Kutilayotgan yechishlar</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-stat">
+            <div class="num">{{ "{:,}".format(stats.paid_amount) }}</div>
+            <div class="label">To'langan summa</div>
+        </div>
+    </div>
+</div>
+{% endblock %}
